@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@300;400;700&family=Noto+Serif+SC:wght@300;400;700;900&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,400&display=swap" rel="stylesheet">
     
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="./vendor/tailwind.play.js"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -27,10 +27,10 @@
         }
     </script>
 
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+    <script src="./vendor/react.production.min.js"></script>
+    <script src="./vendor/react-dom.production.min.js"></script>
+    <script src="./vendor/babel.min.js"></script>
+    <script src="./vendor/framer-motion.js"></script>
 
     <style>
         body { 
@@ -783,10 +783,7 @@
                     {/* 电脑端侧边栏 */}
                     <div className="hidden md:flex flex-col w-28 border-r border-white/5 z-10 relative items-center py-12 justify-between">
                         <div className="flex flex-col items-center gap-8">
-                            <motion.div whileHover={{ scale: 1.04 }} transition={{ duration: 0.4 }} className="w-12 h-12 border border-zenOrange/30 bg-white/5 p-1.5 flex items-center justify-center cursor-pointer">
-                                <img src="./Logo.svg" alt="Logo" className="w-full h-full object-contain" />
-                            </motion.div>
-                            <h1 className={`text-2xl text-ricePaper/80 mt-4 ${lang==='en' ? 'rotate-[-90deg] mt-12 tracking-widest' : 'vertical-text tracking-[0.5em]'}`}>{t.brand}</h1>
+                            <h1 className={`text-2xl text-ricePaper/80 ${lang==='en' ? 'rotate-[-90deg] mt-12 tracking-widest' : 'vertical-text tracking-[0.5em]'}`}>{t.brand}</h1>
                         </div>
                         <nav className="flex flex-col gap-10">
                             {t.nav.map((label, idx) => (
@@ -803,6 +800,11 @@
 
                     {/* 主内容区 */}
                     <div className="flex-1 overflow-y-auto hide-scrollbar z-10 p-6 md:p-12 relative">
+                        {/* 顶栏 Logo（固定不随滚动） */}
+                        <div className="fixed top-0 left-0 right-0 md:left-28 z-[45] flex items-center justify-center md:justify-start px-6 md:px-12 py-3 md:py-4 bg-inkBlack/88 backdrop-blur-md pointer-events-none">
+                            <img src="./Logo.svg" alt="" className="h-10 sm:h-11 md:h-14 w-auto max-w-[min(100%,520px)] object-contain object-center md:object-left select-none" />
+                        </div>
+
                         {/* 语言切换器 */}
                         <div className="absolute top-6 right-6 flex gap-4 text-xs font-sans z-50 bg-[#111]/80 px-4 py-2 rounded-full border border-white/5 backdrop-blur-md">
                             {['zh', 'en', 'ko'].map(l => (
@@ -812,7 +814,7 @@
                             ))}
                         </div>
 
-                        <motion.div key={`${lang}-${activeMain}`} className="max-w-[1100px] mx-auto h-full flex flex-col pt-12 md:pt-4" variants={varsContainer} initial="hidden" animate="visible">
+                        <motion.div key={`${lang}-${activeMain}`} className="max-w-[1100px] mx-auto h-full flex flex-col pt-24 md:pt-28" variants={varsContainer} initial="hidden" animate="visible">
                             {activeMain === 0 && (
                             <>
                             <motion.header variants={varsItem} className="mb-10 border-b border-white/5 pb-8">
