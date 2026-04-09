@@ -1,0 +1,1414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>朴行 PUSHING - 深度修习</title>
+    <link rel="icon" type="image/svg+xml" href="./Logo.svg">
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@300;400;700&family=Noto+Serif+SC:wght@300;400;700;900&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,400&display=swap" rel="stylesheet">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: { zenOrange: '#F39800', inkBlack: '#050505', charcoal: '#111111', ricePaper: '#E8E4D9' },
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                        serifSC: ['"Noto Serif SC"', 'serif'],
+                        serifEN: ['"Cormorant Garamond"', 'serif'],
+                        serifKR: ['"Noto Serif KR"', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+
+    <style>
+        body { 
+            margin: 0; background-color: #050505; color: #E8E4D9; overflow: hidden; -webkit-tap-highlight-color: transparent;
+            background-image: url('data:image/svg+xml,%3Csvg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noiseFilter"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%25" height="100%25" filter="url(%23noiseFilter)" opacity="0.04"/%3E%3C/svg%3E');
+        }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .vertical-text { writing-mode: vertical-rl; text-orientation: upright; }
+
+        .zen-card {
+            background-color: #0a0a0a; border: 1px solid rgba(232, 228, 217, 0.04);
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5); position: relative; overflow: hidden; transition: all 0.5s ease;
+        }
+        .zen-card:hover { border-color: rgba(243, 152, 0, 0.15); }
+        .zen-card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: linear-gradient(135deg, rgba(243, 152, 0, 0.02) 0%, transparent 50%); pointer-events: none;
+        }
+        .zen-input {
+            background: transparent; border: none; border-bottom: 1px solid rgba(232, 228, 217, 0.1);
+            color: rgba(232, 228, 217, 0.8); outline: none; width: 100%; transition: all 0.4s ease; padding-bottom: 4px;
+        }
+        .zen-input:focus { border-bottom: 1px solid rgba(243, 152, 0, 0.4); color: #F39800; }
+        .zen-input::placeholder { color: rgba(232, 228, 217, 0.15); }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+        const { motion, AnimatePresence } = window.Motion;
+
+        // --- 字典系统 (支持境界动态计算) ---
+        const getRealm = (xp, lang) => {
+            const realms = {
+                zh: ['凡人', '筑基', '结丹', '元婴', '化神'],
+                en: ['Mortal', 'Foundation', 'Core', 'Soul', 'Divine'],
+                ko: ['범인', '기초', '결단', '원영', '화신']
+            };
+            let level = xp < 2000 ? 0 : xp < 2900 ? 1 : xp < 4000 ? 2 : xp < 6000 ? 3 : 4;
+            return realms[lang][level];
+        };
+
+        const getI18n = (lang, xp) => {
+            const base = {
+                zh: {
+                    font: 'font-serifSC', brand: '朴行', nav: ['修行', '静心', '万象'], greet: '晨光熹微，宜精进。',
+                    growth: '成长刻度', xpUnit: '念', realmPrefix: '境界：', focus: '静心', focusTask: '当务：精读原典',
+                    sounds: ['落雨', '木鱼', '焚香'], mind: '观心', quote: '“风动，幡动，仁者心动。”', 
+                    journalPlaceholder: '落笔生花，记录今日禅悟 (Enter保存)...', capture: '念起即觉。', habit: '守常', 
+                    habitsDef: [{id: 1, t: '晨起', s: '已成', sOff: '未行', d: true}, {id: 2, t: '饮茶', s: '三盏', sOff: '未行', d: true}, {id: 3, t: '颂读', s: '已成', sOff: '未行', d: false}],
+                    learningZone: '学习成长区',
+                    languageTitle: '语言学习（韩语）',
+                    languageTasksDef: [
+                        { id: 1, t: '单词', s: '已打卡', sOff: '待打卡', d: false },
+                        { id: 2, t: '口语', s: '已打卡', sOff: '待打卡', d: false },
+                        { id: 3, t: '听力', s: '已打卡', sOff: '待打卡', d: false },
+                        { id: 4, t: '跟读打卡', s: '已打卡', sOff: '待打卡', d: false }
+                    ],
+                    readingTitle: '知识阅读（道家）',
+                    readingTasksDef: [
+                        { id: 101, t: '每日精读', s: '已完成', sOff: '未完成', d: false },
+                        { id: 102, t: '读书笔记', s: '已完成', sOff: '未完成', d: false },
+                        { id: 103, t: '摘抄', s: '已完成', sOff: '未完成', d: false }
+                    ],
+                    bookListTitle: '道家书单',
+                    taoBooks: ['道德经', '庄子', '列子', '文子']
+                },
+                en: {
+                    font: 'font-serifEN', brand: 'PUSHING', nav: ['Practice', 'Focus', 'Universe'], greet: 'Faint morning light, ideal for diligence.',
+                    growth: 'Growth Scale', xpUnit: 'XP', realmPrefix: 'Realm: ', focus: 'Focus', focusTask: 'Current: Deep Reading',
+                    sounds: ['Rain', 'Temple', 'Incense'], mind: 'Observation', quote: '"Not the wind, not the flag; mind is moving."', 
+                    journalPlaceholder: 'Pen your daily reflection here (Press Enter)...', capture: 'Thought captured.', habit: 'Habits', 
+                    habitsDef: [{id: 1, t: 'Wake', s: 'Done', sOff: 'Pending', d: true}, {id: 2, t: 'Tea', s: 'Done', sOff: 'Pending', d: true}, {id: 3, t: 'Read', s: 'Done', sOff: 'Pending', d: false}],
+                    learningZone: 'Learning Growth',
+                    languageTitle: 'Language Learning (Korean)',
+                    languageTasksDef: [
+                        { id: 1, t: 'Vocabulary', s: 'Checked', sOff: 'Pending', d: false },
+                        { id: 2, t: 'Speaking', s: 'Checked', sOff: 'Pending', d: false },
+                        { id: 3, t: 'Listening', s: 'Checked', sOff: 'Pending', d: false },
+                        { id: 4, t: 'Shadowing Check-in', s: 'Checked', sOff: 'Pending', d: false }
+                    ],
+                    readingTitle: 'Knowledge Reading (Taoism)',
+                    readingTasksDef: [
+                        { id: 101, t: 'Daily Close Reading', s: 'Done', sOff: 'Pending', d: false },
+                        { id: 102, t: 'Reading Notes', s: 'Done', sOff: 'Pending', d: false },
+                        { id: 103, t: 'Excerpt Copying', s: 'Done', sOff: 'Pending', d: false }
+                    ],
+                    bookListTitle: 'Taoist Reading List',
+                    taoBooks: ['Dao De Jing', 'Zhuangzi', 'Liezi', 'Wenzi']
+                },
+                ko: {
+                    font: 'font-serifKR', brand: '朴行', nav: ['수행', '정심', '만상'], greet: '새벽빛이 희미하니, 정진하기 좋도다.',
+                    growth: '성장 척도', xpUnit: '염', realmPrefix: '경지: ', focus: '정심', focusTask: '당면: 고전 정독',
+                    sounds: ['빗소리', '목탁', '향운'], mind: '관심', quote: '"바람이 움직이는 것도, 깃발이 움직이는 것도 아니다."', 
+                    journalPlaceholder: '오늘의 깨달음을 기록하세요 (Enter)...', capture: '찰나의 깨달음.', habit: '일상', 
+                    habitsDef: [{id: 1, t: '기상', s: '완료', sOff: '미행', d: true}, {id: 2, t: '다도', s: '완료', sOff: '미행', d: true}, {id: 3, t: '독송', s: '완료', sOff: '미행', d: false}],
+                    learningZone: '학습 성장 구역',
+                    languageTitle: '언어 학습 (중국어)',
+                    languageTasksDef: [
+                        { id: 1, t: '어휘', s: '체크 완료', sOff: '대기 중', d: false },
+                        { id: 2, t: '회화', s: '체크 완료', sOff: '대기 중', d: false },
+                        { id: 3, t: '듣기', s: '체크 완료', sOff: '대기 중', d: false },
+                        { id: 4, t: '따라 말하기 체크', s: '체크 완료', sOff: '대기 중', d: false }
+                    ],
+                    readingTitle: '지식 독서 (도가)',
+                    readingTasksDef: [
+                        { id: 101, t: '매일 정독', s: '완료', sOff: '미완료', d: false },
+                        { id: 102, t: '독서 노트', s: '완료', sOff: '미완료', d: false },
+                        { id: 103, t: '발췌 필사', s: '완료', sOff: '미완료', d: false }
+                    ],
+                    bookListTitle: '도가 관련 도서',
+                    taoBooks: ['도덕경', '장자', '열자', '문자']
+                }
+            };
+            return { ...base[lang], realm: base[lang].realmPrefix + getRealm(xp, lang) };
+        };
+
+        const getLearningSamples = (lang) => {
+            const samples = {
+                zh: {
+                    language: {
+                        1: { title: '单词示例', body: '今天学习 10 个韩语日常词：인사(问候), 공부(学习), 마음(心)。' },
+                        2: { title: '口语示例', body: '练习自我介绍 3 轮：姓名、职业、今天想做的事。' },
+                        3: { title: '听力示例', body: '听 8 分钟初级对话，记录听到的高频词并复听。' },
+                        4: { title: '跟读打卡示例', body: '选择 1 段 30 秒音频，跟读 5 次并录音对比。' }
+                    },
+                    reading: {
+                        101: { title: '每日精读示例', body: '精读《道德经》一章，圈出关键词并写一句理解。' },
+                        102: { title: '读书笔记示例', body: '用 3 句话记录核心观点、疑问和现实应用。' },
+                        103: { title: '摘抄示例', body: '摘抄 2 段你最有共鸣的句子，附上简短批注。' }
+                    },
+                    actionGo: '开始执行',
+                    actionCheck: '一键打卡'
+                },
+                en: {
+                    language: {
+                        1: { title: 'Vocabulary Sample', body: 'Learn 10 daily Korean words today and make short example sentences.' },
+                        2: { title: 'Speaking Sample', body: 'Practice self-introduction for 3 rounds: name, job, and today plan.' },
+                        3: { title: 'Listening Sample', body: 'Listen to an 8-minute beginner dialogue and note high-frequency words.' },
+                        4: { title: 'Shadowing Sample', body: 'Pick a 30-second clip, shadow 5 times, and compare your recording.' }
+                    },
+                    reading: {
+                        101: { title: 'Close Reading Sample', body: 'Read one chapter from Dao De Jing and write one key takeaway sentence.' },
+                        102: { title: 'Reading Notes Sample', body: 'Capture core idea, one question, and one real-life application.' },
+                        103: { title: 'Excerpt Copying Sample', body: 'Copy 2 Taoist passages and add a short personal annotation.' }
+                    },
+                    actionGo: 'Start Task',
+                    actionCheck: 'Quick Check-in'
+                },
+                ko: {
+                    language: {
+                        1: { title: '어휘 예시', body: '오늘 중국어 일상 어휘 10개를 익히고 짧은 예문을 만듭니다.' },
+                        2: { title: '회화 예시', body: '자기소개를 3회 연습합니다: 이름, 직업, 오늘의 계획.' },
+                        3: { title: '듣기 예시', body: '8분 분량의 초급 대화를 듣고 반복 단어를 기록합니다.' },
+                        4: { title: '따라 말하기 예시', body: '30초 음원을 골라 5회 쉐도잉 후 녹음을 비교합니다.' }
+                    },
+                    reading: {
+                        101: { title: '매일 정독 예시', body: '도덕경 한 장을 정독하고 핵심 문장을 한 줄로 정리합니다.' },
+                        102: { title: '독서 노트 예시', body: '핵심 개념, 의문점, 현실 적용을 각 1개씩 기록합니다.' },
+                        103: { title: '발췌 필사 예시', body: '도가 문장 2개를 필사하고 짧은 감상을 덧붙입니다.' }
+                    },
+                    actionGo: '학습 시작',
+                    actionCheck: '빠른 체크'
+                }
+            };
+            return samples[lang];
+        };
+
+        const getGreetingLesson = (lang) => {
+            const isKoreanTarget = lang !== 'ko'; // 中/英文界面学韩语；韩文界面学汉语
+            if (isKoreanTarget) {
+                return {
+                    title: lang === 'en' ? 'Korean Greeting Practice' : '韩语问候练习',
+                    hint: lang === 'en' ? 'Tap a card and read aloud.' : '点击卡片并大声跟读。',
+                    items: [
+                        { id: 1, native: '안녕하세요', roman: 'annyeonghaseyo', meaning: lang === 'en' ? 'Hello (polite)' : '你好（礼貌）', usage: lang === 'en' ? 'Use with teachers, colleagues, strangers.' : '用于老师、同事、初次见面的人。' },
+                        { id: 2, native: '안녕히 가세요', roman: 'annyeonghi gaseyo', meaning: lang === 'en' ? 'Goodbye (to someone leaving)' : '再见（对离开的人说）', usage: lang === 'en' ? 'Say this when the other person leaves.' : '对方离开时使用。' },
+                        { id: 3, native: '안녕히 계세요', roman: 'annyeonghi gyeseyo', meaning: lang === 'en' ? 'Goodbye (when you leave)' : '再见（自己离开时说）', usage: lang === 'en' ? 'Say this when you are the one leaving.' : '自己先离开时使用。' },
+                        { id: 4, native: '만나서 반갑습니다', roman: 'mannaseo bangapseumnida', meaning: lang === 'en' ? 'Nice to meet you' : '很高兴认识你', usage: lang === 'en' ? 'Use in first meetings and introductions.' : '初次见面和自我介绍时使用。' }
+                    ]
+                };
+            }
+
+            return {
+                title: '중국어 인사 연습',
+                hint: '카드를 누르고 소리 내어 읽어보세요.',
+                items: [
+                    { id: 1, native: '你好', roman: 'ni hao', meaning: '안녕하세요', usage: '가장 기본적인 인사입니다.' },
+                    { id: 2, native: '早上好', roman: 'zao shang hao', meaning: '좋은 아침입니다', usage: '아침 시간 인사에 사용합니다.' },
+                    { id: 3, native: '很高兴认识你', roman: 'hen gao xing ren shi ni', meaning: '만나서 반갑습니다', usage: '처음 만났을 때 사용합니다.' },
+                    { id: 4, native: '再见', roman: 'zai jian', meaning: '안녕히 가세요/계세요', usage: '헤어질 때 쓰는 기본 표현입니다.' }
+                ]
+            };
+        };
+
+        const getFocusI18n = (lang) => {
+            const dict = {
+                zh: {
+                    title: '静心 · 自律与心智',
+                    subtitle: '自律时间管理 + 心智情绪',
+                    discipline: '自律时间管理',
+                    mindset: '心智情绪',
+                    focusTimer: '专注计时',
+                    habitCheck: '习惯打卡',
+                    todo: '日程待办',
+                    mood: '情绪记录',
+                    meditation: '冥想助眠',
+                    boost: '心理激励',
+                    todoPlaceholder: '输入待办事项后回车',
+                    addBtn: '添加',
+                    start: '开始',
+                    pause: '暂停',
+                    reset: '重置',
+                    checked: '已完成',
+                    pending: '待完成',
+                    moodTags: ['平静', '开心', '紧张', '低落'],
+                    habits: ['晨间计划', '午后复盘', '睡前总结'],
+                    quotes: ['你不是缺时间，而是缺优先级。', '先完成，再完美。', '每天前进一步，胜过空想一整年。'],
+                    breatheHint: '吸气 4 秒 · 呼气 6 秒',
+                    meditateDone: '冥想已完成'
+                },
+                en: {
+                    title: 'Focus · Discipline & Mind',
+                    subtitle: 'Time Management + Emotional Fitness',
+                    discipline: 'Self-Discipline Time Management',
+                    mindset: 'Mind & Emotion',
+                    focusTimer: 'Focus Timer',
+                    habitCheck: 'Habit Check-in',
+                    todo: 'Todo Schedule',
+                    mood: 'Mood Log',
+                    meditation: 'Meditation & Sleep',
+                    boost: 'Mindset Boost',
+                    todoPlaceholder: 'Type a todo and press Enter',
+                    addBtn: 'Add',
+                    start: 'Start',
+                    pause: 'Pause',
+                    reset: 'Reset',
+                    checked: 'Done',
+                    pending: 'Pending',
+                    moodTags: ['Calm', 'Happy', 'Tense', 'Low'],
+                    habits: ['Morning Plan', 'Afternoon Review', 'Night Summary'],
+                    quotes: ['Priorities create time.', 'Done first, perfect later.', 'Small daily wins compound.'],
+                    breatheHint: 'Inhale 4s · Exhale 6s',
+                    meditateDone: 'Meditation complete'
+                },
+                ko: {
+                    title: '정심 · 자기관리와 마음',
+                    subtitle: '자기관리 시간관리 + 마음/감정',
+                    discipline: '자기관리 시간관리',
+                    mindset: '마음과 감정',
+                    focusTimer: '집중 타이머',
+                    habitCheck: '습관 체크',
+                    todo: '일정 할 일',
+                    mood: '감정 기록',
+                    meditation: '명상/수면',
+                    boost: '심리 동기부여',
+                    todoPlaceholder: '할 일을 입력하고 Enter',
+                    addBtn: '추가',
+                    start: '시작',
+                    pause: '일시정지',
+                    reset: '초기화',
+                    checked: '완료',
+                    pending: '대기',
+                    moodTags: ['평온', '기쁨', '긴장', '우울'],
+                    habits: ['아침 계획', '오후 점검', '취침 전 정리'],
+                    quotes: ['우선순위가 시간을 만든다.', '완료가 완벽보다 먼저다.', '매일의 작은 진전이 큰 변화를 만든다.'],
+                    breatheHint: '4초 들숨 · 6초 날숨',
+                    meditateDone: '명상 완료'
+                }
+            };
+            return dict[lang];
+        };
+
+        const getFocusMicrocopy = (lang) => {
+            if (lang === 'en') {
+                return {
+                    kpiFocus: 'Focus Score',
+                    kpiTodo: 'Todo Done',
+                    kpiMood: 'Mood Stability',
+                    trendTitle: 'Daily Focus Selector',
+                    trendHint: 'Switch day and adjust today plan',
+                    quickTitle: 'Quick Mind Actions',
+                    quickActions: ['2-min Breathing', 'Micro Stretch', 'Write One Note'],
+                    quickDone: 'Mind action completed',
+                    dayLabels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+                    donut1: 'Discipline Ring',
+                    donut2: 'Emotion Ring'
+                };
+            }
+            if (lang === 'ko') {
+                return {
+                    kpiFocus: '집중 점수',
+                    kpiTodo: '할 일 완료',
+                    kpiMood: '감정 안정도',
+                    trendTitle: '일별 집중 선택',
+                    trendHint: '요일을 바꾸고 오늘 계획을 조정하세요',
+                    quickTitle: '빠른 마음 액션',
+                    quickActions: ['2분 호흡', '마이크로 스트레칭', '한 줄 기록'],
+                    quickDone: '마음 액션 완료',
+                    dayLabels: ['월', '화', '수', '목', '금', '토', '일'],
+                    donut1: '자기관리 링',
+                    donut2: '감정 링'
+                };
+            }
+            return {
+                kpiFocus: '专注指数',
+                kpiTodo: '待办完成',
+                kpiMood: '情绪稳定度',
+                trendTitle: '每日静心选择',
+                trendHint: '切换日期并调整今日节奏',
+                quickTitle: '快捷静心动作',
+                quickActions: ['2分钟呼吸', '微拉伸', '记录一句'],
+                quickDone: '静心动作已完成',
+                dayLabels: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+                donut1: '自律圆环',
+                donut2: '情绪圆环'
+            };
+        };
+
+        const getUniverseI18n = (lang) => {
+            const dict = {
+                zh: {
+                    title: '万象 · 健康与激励',
+                    subtitle: '健康运动 + 数据激励',
+                    health: '健康运动',
+                    incentive: '数据激励',
+                    healthTabs: { plan: '运动计划', checkin: '作息与健康打卡' },
+                    incentiveTabs: { dashboard: '成长仪表盘', goals: '目标拆解', badges: '勋章奖励' },
+                    workoutPlans: [
+                        { id: 1, name: '晨间激活 20 分钟', detail: '热身 5 分钟 + 有氧 10 分钟 + 拉伸 5 分钟', done: false },
+                        { id: 2, name: '核心强化 25 分钟', detail: '平板支撑、深蹲、臀桥循环 4 组', done: false },
+                        { id: 3, name: '晚间舒展 15 分钟', detail: '肩颈放松 + 腰背拉伸 + 呼吸训练', done: false }
+                    ],
+                    healthChecks: [
+                        { id: 1, name: '23:30 前入睡', done: false },
+                        { id: 2, name: '今日饮水 1800ml', done: false },
+                        { id: 3, name: '步数 8000+', done: false },
+                        { id: 4, name: '久坐提醒 4 次', done: false }
+                    ],
+                    goalTemplate: [
+                        { id: 1, title: '本周目标：累计专注 8 小时', sub: '每日完成 2 次 25 分钟专注' },
+                        { id: 2, title: '本周目标：阅读 3 个章节', sub: '每天精读 30 分钟并笔记' },
+                        { id: 3, title: '本周目标：运动 4 次', sub: '每次大于 20 分钟并打卡' }
+                    ],
+                    badgeDefs: [
+                        { id: 1, name: '破晓修行者', rule: '连续 3 天晨间学习', unlocked: true },
+                        { id: 2, name: '定心者', rule: '专注计时累计 10 次', unlocked: false },
+                        { id: 3, name: '道卷行者', rule: '完成 7 次阅读打卡', unlocked: false }
+                    ],
+                    actionStart: '开始计划',
+                    actionCheck: '完成打卡',
+                    actionSplit: '加入今日',
+                    actionRefresh: '刷新激励'
+                },
+                en: {
+                    title: 'Universe · Health & Motivation',
+                    subtitle: 'Fitness + Data Incentives',
+                    health: 'Health & Exercise',
+                    incentive: 'Data Incentives',
+                    healthTabs: { plan: 'Workout Plans', checkin: 'Routine & Health Check-ins' },
+                    incentiveTabs: { dashboard: 'Growth Dashboard', goals: 'Goal Breakdown', badges: 'Badge Rewards' },
+                    workoutPlans: [
+                        { id: 1, name: 'Morning Activation 20m', detail: '5m warm-up + 10m cardio + 5m stretch', done: false },
+                        { id: 2, name: 'Core Strength 25m', detail: 'Plank, squat, glute bridge in 4 rounds', done: false },
+                        { id: 3, name: 'Evening Mobility 15m', detail: 'Neck-back release + breathing reset', done: false }
+                    ],
+                    healthChecks: [
+                        { id: 1, name: 'Sleep before 11:30 PM', done: false },
+                        { id: 2, name: 'Drink 1800ml water', done: false },
+                        { id: 3, name: 'Reach 8,000 steps', done: false },
+                        { id: 4, name: '4 anti-sedentary breaks', done: false }
+                    ],
+                    goalTemplate: [
+                        { id: 1, title: 'Weekly Goal: 8h Focus', sub: 'Complete two 25-min sessions per day' },
+                        { id: 2, title: 'Weekly Goal: 3 Reading Chapters', sub: '30 mins deep reading with notes daily' },
+                        { id: 3, title: 'Weekly Goal: 4 Workouts', sub: 'Each workout over 20 minutes' }
+                    ],
+                    badgeDefs: [
+                        { id: 1, name: 'Dawn Practitioner', rule: '3-day morning learning streak', unlocked: true },
+                        { id: 2, name: 'Still Mind', rule: '10 total focus sessions', unlocked: false },
+                        { id: 3, name: 'Tao Reader', rule: '7 reading check-ins', unlocked: false }
+                    ],
+                    actionStart: 'Start Plan',
+                    actionCheck: 'Check In',
+                    actionSplit: 'Add To Today',
+                    actionRefresh: 'Refresh Boost'
+                },
+                ko: {
+                    title: '만상 · 건강과 동기',
+                    subtitle: '건강 운동 + 데이터 동기부여',
+                    health: '건강 운동',
+                    incentive: '데이터 동기부여',
+                    healthTabs: { plan: '운동 계획', checkin: '수면/건강 체크' },
+                    incentiveTabs: { dashboard: '성장 대시보드', goals: '목표 분해', badges: '배지 보상' },
+                    workoutPlans: [
+                        { id: 1, name: '아침 활성화 20분', detail: '워밍업 5분 + 유산소 10분 + 스트레칭 5분', done: false },
+                        { id: 2, name: '코어 강화 25분', detail: '플랭크/스쿼트/브릿지 4세트', done: false },
+                        { id: 3, name: '저녁 이완 15분', detail: '어깨/허리 이완 + 호흡 정리', done: false }
+                    ],
+                    healthChecks: [
+                        { id: 1, name: '23:30 이전 취침', done: false },
+                        { id: 2, name: '물 1800ml 마시기', done: false },
+                        { id: 3, name: '8,000보 달성', done: false },
+                        { id: 4, name: '장시간 앉기 4회 끊기', done: false }
+                    ],
+                    goalTemplate: [
+                        { id: 1, title: '주간 목표: 집중 8시간', sub: '매일 25분 집중 2회 수행' },
+                        { id: 2, title: '주간 목표: 독서 3장', sub: '매일 30분 정독 + 노트' },
+                        { id: 3, title: '주간 목표: 운동 4회', sub: '1회 20분 이상' }
+                    ],
+                    badgeDefs: [
+                        { id: 1, name: '새벽 수행자', rule: '3일 연속 아침 학습', unlocked: true },
+                        { id: 2, name: '정심', rule: '집중 타이머 10회 달성', unlocked: false },
+                        { id: 3, name: '도가 독서가', rule: '독서 체크 7회 달성', unlocked: false }
+                    ],
+                    actionStart: '계획 시작',
+                    actionCheck: '체크 완료',
+                    actionSplit: '오늘 일정에 추가',
+                    actionRefresh: '동기 새로고침'
+                }
+            };
+            return dict[lang];
+        };
+
+        const getUniverseMicrocopy = (lang) => {
+            if (lang === 'en') {
+                return {
+                    kpiXp: 'Health XP',
+                    kpiStreak: 'Streak Days',
+                    kpiDone: 'Done Today',
+                    quickTitle: 'Quick Actions',
+                    quickActions: ['Hydrate +1', 'Stretch +3m', 'Breath Reset'],
+                    quickToast: 'Quick action completed',
+                    badgeLocked: 'Locked',
+                    badgeUnlocked: 'Unlocked',
+                    badgeHint: 'Complete tasks to unlock more badges',
+                    weekPulse: 'Weekly Pulse',
+                    trendTitle: 'Energy Trend',
+                    weekDays: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+                };
+            }
+            if (lang === 'ko') {
+                return {
+                    kpiXp: '건강 XP',
+                    kpiStreak: '연속 일수',
+                    kpiDone: '오늘 완료',
+                    quickTitle: '빠른 실행',
+                    quickActions: ['수분 +1', '스트레칭 +3분', '호흡 리셋'],
+                    quickToast: '빠른 실행 완료',
+                    badgeLocked: '잠김',
+                    badgeUnlocked: '해제',
+                    badgeHint: '체크를 늘리면 배지가 해제됩니다',
+                    weekPulse: '주간 리듬',
+                    trendTitle: '에너지 추세',
+                    weekDays: ['월', '화', '수', '목', '금', '토', '일']
+                };
+            }
+            return {
+                kpiXp: '健康 XP',
+                kpiStreak: '连续天数',
+                kpiDone: '今日完成',
+                quickTitle: '快捷动作',
+                quickActions: ['补水 +1', '拉伸 +3分钟', '呼吸重置'],
+                quickToast: '已完成快捷动作',
+                badgeLocked: '未解锁',
+                badgeUnlocked: '已解锁',
+                badgeHint: '完成更多打卡可解锁勋章',
+                weekPulse: '本周节律',
+                trendTitle: '能量趋势',
+                weekDays: ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
+            };
+        };
+
+        // --- 纯视觉组件 ---
+        const ZenMistBackground = () => (
+            <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none opacity-[0.25]">
+                <motion.div animate={{ y: [0, -30, 0], opacity: [0.1, 0.3, 0.1], scale: [1, 1.1, 1] }} transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }} className="absolute top-1/4 left-1/4 w-[50vw] h-[50vw] rounded-full bg-zenOrange filter blur-[180px] mix-blend-screen" />
+            </div>
+        );
+
+        // --- 滚动数字组件 ---
+        const AnimatedNumber = ({ value }) => {
+            const [displayValue, setDisplayValue] = useState(value);
+            useEffect(() => {
+                let start = displayValue;
+                const end = value;
+                if (start === end) return;
+                const duration = 1000; const frames = 30; const stepTime = Math.abs(Math.floor(duration / frames));
+                const step = (end - start) / frames;
+                const timer = setInterval(() => {
+                    start += step;
+                    setDisplayValue(Math.round(start));
+                    if ((step > 0 && start >= end) || (step < 0 && start <= end)) { clearInterval(timer); setDisplayValue(end); }
+                }, stepTime);
+                return () => clearInterval(timer);
+            }, [value]);
+            return <span>{displayValue.toLocaleString()}</span>;
+        };
+
+        // --- 主体应用 ---
+        function App() {
+            const [lang, setLang] = useState('zh');
+            const [activeMain, setActiveMain] = useState(0);
+            
+            // --- 状态管理 (模拟全局 Store) ---
+            const [xp, setXp] = useState(2880);
+            const t = getI18n(lang, xp);
+            const f = getFocusI18n(lang);
+            const fm = getFocusMicrocopy(lang);
+            const u = getUniverseI18n(lang);
+            const um = getUniverseMicrocopy(lang);
+            const [languageTasks, setLanguageTasks] = useState(t.languageTasksDef);
+            const [readingTasks, setReadingTasks] = useState(t.readingTasksDef);
+            const [activeL2, setActiveL2] = useState('language');
+            const [activeL3, setActiveL3] = useState(1);
+            const learningSamples = getLearningSamples(lang);
+            const greetingLesson = getGreetingLesson(lang);
+            const [activeGreetingId, setActiveGreetingId] = useState(1);
+            const [timeHabits, setTimeHabits] = useState({ 1: true, 2: false, 3: false });
+            const [todoInput, setTodoInput] = useState('');
+            const [todos, setTodos] = useState([
+                { id: 1, text: lang === 'ko' ? '오늘 핵심 1가지 완료' : lang === 'en' ? 'Finish one key task today' : '完成今日最重要的一件事', done: false },
+                { id: 2, text: lang === 'ko' ? '5분 회고 작성' : lang === 'en' ? 'Write a 5-min reflection' : '写 5 分钟复盘', done: false }
+            ]);
+            const [activeMoodTag, setActiveMoodTag] = useState(0);
+            const [moodHistory, setMoodHistory] = useState([]);
+            const [medSecondsLeft, setMedSecondsLeft] = useState(5 * 60);
+            const [medRunning, setMedRunning] = useState(false);
+            const [quoteIndex, setQuoteIndex] = useState(0);
+            const [focusDayIndex, setFocusDayIndex] = useState(0);
+            const [focusSeries, setFocusSeries] = useState([64, 58, 66, 61, 72, 68, 70]);
+            const [focusToast, setFocusToast] = useState('');
+            const [healthTab, setHealthTab] = useState('plan');
+            const [incentiveTab, setIncentiveTab] = useState('dashboard');
+            const [workoutPlans, setWorkoutPlans] = useState(u.workoutPlans);
+            const [healthChecks, setHealthChecks] = useState(u.healthChecks);
+            const [goalList, setGoalList] = useState(u.goalTemplate);
+            const [badgeList, setBadgeList] = useState(u.badgeDefs);
+            const [activeWorkoutId, setActiveWorkoutId] = useState(1);
+            const [activeGoalId, setActiveGoalId] = useState(1);
+            const [energySeries, setEnergySeries] = useState([42, 56, 48, 63, 58, 71, 66]);
+            const [universeToast, setUniverseToast] = useState('');
+            const [activeBadgeId, setActiveBadgeId] = useState(1);
+            const [activeDayIndex, setActiveDayIndex] = useState(0);
+            useEffect(() => { 
+                // 切换语言时，保持打卡状态同步，只更换文案
+                setLanguageTasks(prev => prev.map((task, i) => ({ ...t.languageTasksDef[i], d: task.d })));
+                setReadingTasks(prev => prev.map((task, i) => ({ ...t.readingTasksDef[i], d: task.d })));
+                setWorkoutPlans(prev => prev.map((item, i) => ({ ...u.workoutPlans[i], done: item.done })));
+                setHealthChecks(prev => prev.map((item, i) => ({ ...u.healthChecks[i], done: item.done })));
+                setGoalList(prev => prev.map((item, i) => ({ ...u.goalTemplate[i], done: item.done || false })));
+                setBadgeList(prev => prev.map((item, i) => ({ ...u.badgeDefs[i], unlocked: item.unlocked })));
+            }, [lang]);
+            useEffect(() => {
+                const currentTasks = activeL2 === 'language' ? languageTasks : readingTasks;
+                if (!currentTasks.some(item => item.id === activeL3)) {
+                    setActiveL3(currentTasks[0].id);
+                }
+            }, [activeL2, activeL3, languageTasks, readingTasks]);
+            useEffect(() => {
+                setActiveGreetingId(1);
+            }, [lang]);
+            useEffect(() => {
+                if (activeL2 !== 'language') return;
+                const timer = setInterval(() => {
+                    setActiveGreetingId(prev => (prev % greetingLesson.items.length) + 1);
+                }, 3600);
+                return () => clearInterval(timer);
+            }, [activeL2, greetingLesson.items.length]);
+            useEffect(() => {
+                if (!medRunning || medSecondsLeft <= 0) return;
+                const timer = setInterval(() => setMedSecondsLeft(prev => prev - 1), 1000);
+                return () => clearInterval(timer);
+            }, [medRunning, medSecondsLeft]);
+
+            // --- 专注倒计时逻辑 ---
+            const TOTAL_TIME = 25 * 60;
+            const [timeLeft, setTimeLeft] = useState(TOTAL_TIME);
+            const [isTimerActive, setIsTimerActive] = useState(false);
+            const [activeSound, setActiveSound] = useState(null);
+
+            useEffect(() => {
+                let interval = null;
+                if (isTimerActive && timeLeft > 0) {
+                    interval = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
+                } else if (timeLeft === 0) {
+                    setIsTimerActive(false);
+                    setXp(x => x + 50); // 专注完成加 50 XP
+                }
+                return () => clearInterval(interval);
+            }, [isTimerActive, timeLeft]);
+
+            const formatTime = (seconds) => {
+                const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+                const s = (seconds % 60).toString().padStart(2, '0');
+                return `${m}:${s}`;
+            };
+            const ensoProgress = (timeLeft / TOTAL_TIME) * 100;
+
+            // --- 日记交互逻辑 ---
+            const [journalInput, setJournalInput] = useState('');
+            const [showToast, setShowToast] = useState(false);
+            const [activeMood, setActiveMood] = useState(0);
+
+            const handleJournalSubmit = (e) => {
+                if (e.key === 'Enter' && journalInput.trim() !== '') {
+                    setJournalInput('');
+                    setShowToast(true);
+                    setXp(x => x + 5);
+                    setTimeout(() => setShowToast(false), 3000);
+                }
+            };
+
+            // --- 习惯打卡交互 ---
+            const toggleTask = (setter, id) => {
+                setter(prev => prev.map(item => {
+                    if (item.id === id) {
+                        const newStatus = !item.d;
+                        setXp(x => newStatus ? x + 10 : x - 10);
+                        return { ...item, d: newStatus };
+                    }
+                    return item;
+                }));
+            };
+            const switchL2 = (key) => {
+                setActiveL2(key);
+                setActiveL3(key === 'language' ? 1 : 101);
+            };
+            const currentTasks = activeL2 === 'language' ? languageTasks : readingTasks;
+            const selectedTask = currentTasks.find(item => item.id === activeL3) || currentTasks[0];
+            const selectedSample = learningSamples[activeL2][selectedTask.id];
+            const activeGreeting = greetingLesson.items.find(item => item.id === activeGreetingId) || greetingLesson.items[0];
+            const formatMMSS = (seconds) => {
+                const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+                const s = (seconds % 60).toString().padStart(2, '0');
+                return `${m}:${s}`;
+            };
+            const addTodo = () => {
+                if (!todoInput.trim()) return;
+                setTodos(prev => [...prev, { id: Date.now(), text: todoInput.trim(), done: false }]);
+                setTodoInput('');
+            };
+            const toggleTodo = (id) => {
+                setTodos(prev => prev.map(item => item.id === id ? { ...item, done: !item.done } : item));
+            };
+            const toggleTimeHabit = (id) => {
+                setTimeHabits(prev => ({ ...prev, [id]: !prev[id] }));
+            };
+            const logMood = (idx) => {
+                setActiveMoodTag(idx);
+                setMoodHistory(prev => [{ id: Date.now(), label: f.moodTags[idx] }, ...prev].slice(0, 5));
+            };
+            const showFocusToast = (msg) => {
+                setFocusToast(msg);
+                setTimeout(() => setFocusToast(''), 1300);
+            };
+            const bumpFocus = (delta) => {
+                setFocusSeries(prev => prev.map((v, i) => i === focusDayIndex ? Math.max(20, Math.min(100, v + delta)) : v));
+            };
+            const runFocusQuickAction = (idx) => {
+                setXp(x => x + 2);
+                bumpFocus(idx === 0 ? 6 : idx === 1 ? 4 : 5);
+                showFocusToast(fm.quickDone);
+            };
+            const bumpEnergy = (delta) => {
+                setEnergySeries(prev => {
+                    const next = [...prev];
+                    next[next.length - 1] = Math.max(12, Math.min(100, next[next.length - 1] + delta));
+                    return next;
+                });
+            };
+            const showUniverseToast = (msg) => {
+                setUniverseToast(msg);
+                setTimeout(() => setUniverseToast(''), 1400);
+            };
+            const toggleWorkout = (id) => {
+                setWorkoutPlans(prev => prev.map(item => {
+                    if (item.id !== id) return item;
+                    const next = !item.done;
+                    setXp(x => next ? x + 12 : x - 12);
+                    bumpEnergy(next ? 6 : -4);
+                    showUniverseToast(next ? u.actionCheck : '--');
+                    return { ...item, done: next };
+                }));
+            };
+            const toggleHealthCheck = (id) => {
+                setHealthChecks(prev => prev.map(item => {
+                    if (item.id !== id) return item;
+                    const next = !item.done;
+                    setXp(x => next ? x + 6 : x - 6);
+                    bumpEnergy(next ? 4 : -3);
+                    showUniverseToast(next ? u.actionCheck : '--');
+                    return { ...item, done: next };
+                }));
+            };
+            const markGoalToday = (id) => {
+                setGoalList(prev => prev.map(item => item.id === id ? { ...item, done: !item.done } : item));
+                bumpEnergy(5);
+                showUniverseToast(u.actionSplit);
+            };
+            const refreshBadges = () => {
+                const checkCount = healthChecks.filter(item => item.done).length;
+                const workoutCount = workoutPlans.filter(item => item.done).length;
+                setBadgeList(prev => prev.map((badge, idx) => {
+                    if (idx === 1) return { ...badge, unlocked: workoutCount >= 2 || badge.unlocked };
+                    if (idx === 2) return { ...badge, unlocked: checkCount >= 3 || badge.unlocked };
+                    return badge;
+                }));
+                bumpEnergy(3);
+                showUniverseToast(u.actionRefresh);
+            };
+            const runQuickAction = (idx) => {
+                setXp(x => x + 2);
+                bumpEnergy(idx === 2 ? 5 : 3);
+                showUniverseToast(um.quickToast);
+            };
+            const workoutDone = workoutPlans.filter(item => item.done).length;
+            const checkDone = healthChecks.filter(item => item.done).length;
+            const goalDone = goalList.filter(item => item.done).length;
+            const dashboardRate = Math.round(((workoutDone + checkDone + goalDone) / (workoutPlans.length + healthChecks.length + goalList.length)) * 100);
+            const activeWorkout = workoutPlans.find(item => item.id === activeWorkoutId) || workoutPlans[0];
+            const activeGoal = goalList.find(item => item.id === activeGoalId) || goalList[0];
+            const activeBadge = badgeList.find(item => item.id === activeBadgeId) || badgeList[0];
+            const ringCircumference = 2 * Math.PI * 46;
+            const streakDays = 2 + workoutDone + Math.floor(checkDone / 2);
+            const chartStep = 42;
+            const chartMax = 90;
+            const linePoints = energySeries.map((v, i) => `${i * chartStep},${chartMax - (v * 0.78)}`).join(' ');
+            const areaPoints = `0,${chartMax} ${linePoints} ${(energySeries.length - 1) * chartStep},${chartMax}`;
+            const activeDayEnergy = energySeries[activeDayIndex];
+            const focusDayScore = focusSeries[focusDayIndex];
+            const todoDoneCount = todos.filter(item => item.done).length;
+            const habitDoneCount = Object.values(timeHabits).filter(Boolean).length;
+            const focusScore = Math.min(100, Math.round((focusDayScore * 0.45) + (todoDoneCount * 12) + (habitDoneCount * 9)));
+            const moodTotal = Math.max(1, moodHistory.length);
+            const positiveMood = moodHistory.filter(item => item.label === f.moodTags[0] || item.label === f.moodTags[1]).length;
+            const moodScore = moodHistory.length === 0 ? 62 : Math.round((positiveMood / moodTotal) * 100);
+            const focusRing = 2 * Math.PI * 40;
+
+            const varsContainer = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.1 } } };
+            const varsItem = { hidden: { opacity: 0, y: 15 }, visible: { opacity: 1, y: 0, transition: { duration: 0.8, ease: "easeOut" } } };
+
+            return (
+                <div className={`flex h-screen w-full relative text-ricePaper bg-inkBlack selection:bg-zenOrange selection:text-inkBlack ${t.font}`}>
+                    <ZenMistBackground />
+
+                    {/* 电脑端侧边栏 */}
+                    <div className="hidden md:flex flex-col w-28 border-r border-white/5 z-10 relative items-center py-12 justify-between">
+                        <div className="flex flex-col items-center gap-8">
+                            <motion.div whileHover={{ scale: 1.04 }} transition={{ duration: 0.4 }} className="w-12 h-12 border border-zenOrange/30 bg-white/5 p-1.5 flex items-center justify-center cursor-pointer">
+                                <img src="./Logo.svg" alt="Logo" className="w-full h-full object-contain" />
+                            </motion.div>
+                            <h1 className={`text-2xl text-ricePaper/80 mt-4 ${lang==='en' ? 'rotate-[-90deg] mt-12 tracking-widest' : 'vertical-text tracking-[0.5em]'}`}>{t.brand}</h1>
+                        </div>
+                        <nav className="flex flex-col gap-10">
+                            {t.nav.map((label, idx) => (
+                                <motion.button key={idx} whileHover={{ x: 3 }} onClick={() => setActiveMain(idx)} className="cursor-pointer group flex flex-col items-center bg-transparent border-none">
+                                    <div className={`w-1 h-1 rounded-full mb-3 transition-all ${activeMain === idx ? 'bg-zenOrange shadow-[0_0_8px_#F39800]' : 'bg-transparent'}`}></div>
+                                    <span className={activeMain === idx ? 'text-zenOrange' : 'text-ricePaper/40 group-hover:text-ricePaper/80'}>{label}</span>
+                                </motion.button>
+                            ))}
+                        </nav>
+                        <div className={`${lang==='en' ? 'rotate-[-90deg] whitespace-nowrap mb-12' : 'vertical-text'} text-xs text-ricePaper/20 tracking-widest uppercase`}>
+                            {lang === 'ko' ? '임인년' : '壬寅年'}
+                        </div>
+                    </div>
+
+                    {/* 主内容区 */}
+                    <div className="flex-1 overflow-y-auto hide-scrollbar z-10 p-6 md:p-12 relative">
+                        {/* 语言切换器 */}
+                        <div className="absolute top-6 right-6 flex gap-4 text-xs font-sans z-50 bg-[#111]/80 px-4 py-2 rounded-full border border-white/5 backdrop-blur-md">
+                            {['zh', 'en', 'ko'].map(l => (
+                                <button key={l} onClick={()=>setLang(l)} className={`transition-colors ${lang===l?'text-zenOrange':'text-ricePaper/30 hover:text-ricePaper'}`}>
+                                    {l.toUpperCase()}
+                                </button>
+                            ))}
+                        </div>
+
+                        <motion.div key={`${lang}-${activeMain}`} className="max-w-[1100px] mx-auto h-full flex flex-col pt-12 md:pt-4" variants={varsContainer} initial="hidden" animate="visible">
+                            {activeMain === 0 && (
+                            <>
+                            <motion.header variants={varsItem} className="mb-10 border-b border-white/5 pb-8">
+                                <h2 className="text-3xl md:text-4xl tracking-wide font-light">{t.greet}</h2>
+                            </motion.header>
+
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8">
+                                
+                                {/* 1. 数据总览 (左上) */}
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-7 zen-card p-10 flex flex-col justify-between min-h-[300px]">
+                                    <div className="flex justify-between items-start">
+                                        <h3 className="text-lg tracking-widest text-ricePaper/50">{t.growth}</h3>
+                                        <motion.div key={t.realm} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-xs border border-zenOrange/20 px-3 py-1 bg-zenOrange/5 text-zenOrange/80 rounded-sm">
+                                            {t.realm}
+                                        </motion.div>
+                                    </div>
+                                    <div className="my-8 flex items-baseline gap-4">
+                                        <h4 className="text-7xl font-light text-transparent bg-clip-text bg-gradient-to-b from-white to-white/30 tracking-tight">
+                                            <AnimatedNumber value={xp} />
+                                        </h4>
+                                        <span className="text-lg text-ricePaper/30">{t.xpUnit}</span>
+                                    </div>
+                                </motion.div>
+
+                                {/* 2. 专注时钟 (右上) */}
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-5 zen-card p-8 flex flex-col items-center justify-center relative group">
+                                    <h3 className="w-full text-left text-lg tracking-widest text-ricePaper/50 absolute top-8 left-8">{t.focus}</h3>
+                                    
+                                    {/* 圆相 (交互式点击) */}
+                                    <div className="mt-8 cursor-pointer relative" onClick={() => setIsTimerActive(!isTimerActive)}>
+                                        <motion.div animate={isTimerActive ? { scale: [1, 1.05, 1], opacity: [0.1, 0.3, 0.1] } : {}} transition={{ duration: 4, repeat: Infinity }} className="absolute inset-0 bg-zenOrange rounded-full blur-[30px] opacity-0" />
+                                        <div className="relative flex items-center justify-center w-36 h-36">
+                                            <svg className="transform -rotate-90 w-full h-full filter drop-shadow-lg">
+                                                <circle cx="72" cy="72" r="60" stroke="#1A1A1A" strokeWidth="1" fill="transparent" strokeDasharray="2 6" />
+                                                <motion.circle cx="72" cy="72" r="60" stroke={isTimerActive ? "#F39800" : "rgba(243,152,0,0.3)"} strokeWidth="2" fill="transparent" strokeLinecap="round"
+                                                    strokeDasharray={2 * Math.PI * 60}
+                                                    animate={{ strokeDashoffset: (2 * Math.PI * 60) - (ensoProgress / 100) * (2 * Math.PI * 60) }}
+                                                    transition={{ duration: 1, ease: "linear" }}
+                                                    style={{ filter: isTimerActive ? 'drop-shadow(0 0 10px rgba(243, 152, 0, 0.5))' : 'none' }} />
+                                            </svg>
+                                            <div className={`absolute text-xl tracking-widest transition-colors ${isTimerActive ? 'text-zenOrange' : 'text-ricePaper/40'}`}>
+                                                {isTimerActive ? '入定' : t.nav[1]}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <h4 className="text-4xl font-light tracking-widest mt-6 font-sans">{formatTime(timeLeft)}</h4>
+                                    
+                                    {/* 环境音选择器 */}
+                                    <div className="flex gap-6 mt-6 pt-6 border-t border-white/5 w-full justify-center">
+                                        {t.sounds.map((sound, i) => (
+                                            <button key={i} onClick={() => setActiveSound(activeSound === i ? null : i)} className={`relative text-xs tracking-widest transition-all ${activeSound === i ? 'text-zenOrange' : 'text-ricePaper/30 hover:text-ricePaper/60'}`}>
+                                                {sound}
+                                                {/* 模拟声音播放的律动点 */}
+                                                {activeSound === i && <motion.div animate={{ opacity: [0, 1, 0] }} transition={{ duration: 2, repeat: Infinity }} className="absolute -bottom-2 left-1/2 w-1 h-1 bg-zenOrange rounded-full transform -translate-x-1/2" />}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </motion.div>
+
+                                {/* 3. 学习成长区 (左下) */}
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-7 zen-card p-8 flex flex-col gap-6">
+                                    <div className="flex-shrink-0">
+                                        <h3 className="text-lg tracking-widest text-ricePaper/50">{t.learningZone}</h3>
+                                    </div>
+                                    <div className="flex gap-3 flex-wrap">
+                                        <button onClick={() => switchL2('language')} className={`text-xs px-4 py-2 border tracking-widest transition-colors ${activeL2 === 'language' ? 'border-zenOrange/40 text-zenOrange bg-zenOrange/[0.06]' : 'border-white/10 text-ricePaper/40 hover:text-ricePaper/70'}`}>
+                                            {t.languageTitle}
+                                        </button>
+                                        <button onClick={() => switchL2('reading')} className={`text-xs px-4 py-2 border tracking-widest transition-colors ${activeL2 === 'reading' ? 'border-zenOrange/40 text-zenOrange bg-zenOrange/[0.06]' : 'border-white/10 text-ricePaper/40 hover:text-ricePaper/70'}`}>
+                                            {t.readingTitle}
+                                        </button>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                                        <div className="md:col-span-5 border border-white/5 p-4">
+                                            <p className="text-xs tracking-widest text-ricePaper/30 mb-3">{activeL2 === 'language' ? 'L3 MENU / LANGUAGE' : 'L3 MENU / READING'}</p>
+                                            <div className="flex flex-col gap-2">
+                                                {currentTasks.map((item) => (
+                                                    <button key={item.id} onClick={() => setActiveL3(item.id)} className={`w-full border px-3 py-3 text-left transition-colors ${activeL3 === item.id ? 'border-zenOrange/40 bg-zenOrange/[0.06]' : 'border-white/10 bg-white/[0.01] hover:border-white/20'}`}>
+                                                        <div className="flex justify-between items-start gap-2">
+                                                            <span className={`${item.d ? 'text-zenOrange' : 'text-ricePaper/70'} text-sm`}>{item.t}</span>
+                                                            <span className="text-[10px] text-ricePaper/30 uppercase">{item.d ? item.s : item.sOff}</span>
+                                                        </div>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div className="md:col-span-7 border border-white/5 p-5 flex flex-col gap-4">
+                                            <div>
+                                                <p className="text-xs tracking-widest text-ricePaper/30 mb-2">DETAIL PANEL</p>
+                                                <h4 className="text-base text-zenOrange">{selectedSample.title}</h4>
+                                                <p className="text-sm text-ricePaper/60 leading-relaxed mt-2">{selectedSample.body}</p>
+                                            </div>
+
+                                            {activeL2 === 'reading' && (
+                                                <div className="flex flex-wrap gap-2">
+                                                    <span className="text-xs text-ricePaper/30">{t.bookListTitle}:</span>
+                                                    {t.taoBooks.map((book, i) => (
+                                                        <span key={i} className="text-xs px-2 py-1 border border-white/10 text-ricePaper/60 rounded-sm">{book}</span>
+                                                    ))}
+                                                </div>
+                                            )}
+
+                                            {activeL2 === 'language' && (
+                                                <div className="border border-zenOrange/20 bg-zenOrange/[0.03] p-4 rounded-sm">
+                                                    <div className="flex items-center justify-between gap-3 mb-3">
+                                                        <div>
+                                                            <p className="text-xs tracking-widest text-zenOrange/80">{greetingLesson.title}</p>
+                                                            <p className="text-[11px] text-ricePaper/40 mt-1">{greetingLesson.hint}</p>
+                                                        </div>
+                                                        <motion.div
+                                                            animate={{ opacity: [0.2, 0.9, 0.2], scale: [1, 1.08, 1] }}
+                                                            transition={{ duration: 2.2, repeat: Infinity }}
+                                                            className="w-2 h-2 rounded-full bg-zenOrange shadow-[0_0_10px_#F39800]"
+                                                        />
+                                                    </div>
+
+                                                    <AnimatePresence mode="wait">
+                                                        <motion.div
+                                                            key={activeGreeting.id}
+                                                            initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                                                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                                                            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                                                            transition={{ duration: 0.35 }}
+                                                            className="border border-white/10 p-3"
+                                                        >
+                                                            <p className="text-xl text-zenOrange tracking-wide">{activeGreeting.native}</p>
+                                                            <p className="text-xs text-ricePaper/40 mt-1">{activeGreeting.roman}</p>
+                                                            <p className="text-sm text-ricePaper/70 mt-2">{activeGreeting.meaning}</p>
+                                                            <p className="text-xs text-ricePaper/40 mt-2">{activeGreeting.usage}</p>
+                                                        </motion.div>
+                                                    </AnimatePresence>
+
+                                                    <div className="flex flex-wrap gap-2 mt-3">
+                                                        {greetingLesson.items.map((item) => (
+                                                            <button
+                                                                key={item.id}
+                                                                onClick={() => setActiveGreetingId(item.id)}
+                                                                className={`text-[11px] px-2.5 py-1 border transition-colors ${activeGreetingId === item.id ? 'border-zenOrange/50 text-zenOrange bg-zenOrange/[0.08]' : 'border-white/10 text-ricePaper/40 hover:text-ricePaper/70'}`}
+                                                            >
+                                                                {item.native}
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            <div className="flex gap-3 pt-2">
+                                                <button onClick={() => setXp(x => x + 5)} className="text-xs px-4 py-2 border border-white/15 text-ricePaper/70 hover:text-ricePaper">
+                                                    {learningSamples.actionGo}
+                                                </button>
+                                                <button onClick={() => toggleTask(activeL2 === 'language' ? setLanguageTasks : setReadingTasks, selectedTask.id)} className="text-xs px-4 py-2 border border-zenOrange/40 text-zenOrange bg-zenOrange/[0.06]">
+                                                    {learningSamples.actionCheck}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </motion.div>
+
+                                {/* 4. 观心日记 (右下) */}
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-5 zen-card p-8 flex flex-col justify-center relative">
+                                    <AnimatePresence>
+                                        {showToast && (
+                                            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="absolute top-8 right-8 text-zenOrange text-sm tracking-widest italic">
+                                                {t.capture}
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+
+                                    <h3 className="text-lg tracking-widest text-ricePaper/50 mb-4">{t.mind}</h3>
+                                    <div className="flex gap-4 mb-8">
+                                        {['平', '喜', '悲', '怒'].map((mood, i) => (
+                                            <button key={i} onClick={() => setActiveMood(i)} className={`w-8 h-8 rounded-full border flex items-center justify-center text-sm transition-all ${activeMood === i ? 'border-zenOrange text-zenOrange shadow-[0_0_10px_rgba(243,152,0,0.2)]' : 'border-white/10 text-ricePaper/30 hover:text-ricePaper/60'}`}>
+                                                {mood}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <input type="text" value={journalInput} onChange={(e) => setJournalInput(e.target.value)} onKeyDown={handleJournalSubmit} className="zen-input text-sm font-light tracking-wide" placeholder={t.journalPlaceholder} autoComplete="off" />
+                                </motion.div>
+
+                            </div>
+                            </>
+                            )}
+
+                            {activeMain === 1 && (
+                            <>
+                            <motion.header variants={varsItem} className="mb-10 border-b border-white/5 pb-8">
+                                <h2 className="text-3xl md:text-4xl tracking-wide font-light">{f.title}</h2>
+                                <p className="text-ricePaper/40 text-sm mt-3 tracking-wide">{f.subtitle}</p>
+                            </motion.header>
+                            <motion.div variants={varsItem} className="mb-6 grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-8 zen-card p-4 relative overflow-hidden">
+                                    <svg className="absolute -right-8 -top-8 w-32 h-32 opacity-20" viewBox="0 0 120 120" fill="none">
+                                        <circle cx="60" cy="60" r="38" stroke="#F39800" strokeWidth="1.6"/>
+                                        <path d="M22 60C33 40 47 30 60 30C73 30 87 40 98 60" stroke="#F39800" strokeWidth="1.6"/>
+                                        <path d="M22 60C33 80 47 90 60 90C73 90 87 80 98 60" stroke="#F39800" strokeWidth="1.6"/>
+                                    </svg>
+                                    <div className="grid grid-cols-3 gap-3">
+                                        <div className="border border-white/10 p-3">
+                                            <p className="text-[11px] text-ricePaper/40">{fm.kpiFocus}</p>
+                                            <p className="text-lg text-zenOrange mt-1">{focusScore}%</p>
+                                        </div>
+                                        <div className="border border-white/10 p-3">
+                                            <p className="text-[11px] text-ricePaper/40">{fm.kpiTodo}</p>
+                                            <p className="text-lg text-zenOrange mt-1">{todoDoneCount}/{todos.length}</p>
+                                        </div>
+                                        <div className="border border-white/10 p-3">
+                                            <p className="text-[11px] text-ricePaper/40">{fm.kpiMood}</p>
+                                            <p className="text-lg text-zenOrange mt-1">{moodScore}%</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="md:col-span-4 zen-card p-4">
+                                    <p className="text-[11px] text-ricePaper/40 mb-2">{fm.quickTitle}</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {fm.quickActions.map((label, idx) => (
+                                            <motion.button key={idx} whileTap={{ scale: 0.95 }} onClick={() => runFocusQuickAction(idx)} className="text-[11px] px-2.5 py-1.5 border border-white/10 hover:border-zenOrange/35 hover:text-zenOrange transition-colors">
+                                                {label}
+                                            </motion.button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </motion.div>
+
+                            <motion.div variants={varsItem} className="mb-6 zen-card p-4">
+                                <div className="flex items-center justify-between gap-3 flex-wrap">
+                                    <div>
+                                        <p className="text-xs text-ricePaper/45 tracking-widest">{fm.trendTitle}</p>
+                                        <p className="text-[11px] text-ricePaper/35 mt-1">{fm.trendHint}</p>
+                                    </div>
+                                    <p className="text-xs text-zenOrange">{fm.dayLabels[focusDayIndex]} · {focusDayScore}</p>
+                                </div>
+                                <div className="flex gap-2 flex-wrap mt-3">
+                                    {fm.dayLabels.map((day, idx) => (
+                                        <button key={idx} onClick={() => setFocusDayIndex(idx)} className={`text-[11px] px-2.5 py-1.5 border transition-colors ${focusDayIndex === idx ? 'border-zenOrange/50 text-zenOrange bg-zenOrange/[0.08]' : 'border-white/10 text-ricePaper/45 hover:text-ricePaper/70'}`}>
+                                            {day}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                                    <div className="border border-white/10 p-3">
+                                        <p className="text-[11px] text-ricePaper/40 mb-2">{fm.donut1}</p>
+                                        <div className="flex items-center gap-4">
+                                            <div className="relative w-24 h-24">
+                                                <svg className="w-24 h-24 -rotate-90">
+                                                    <circle cx="48" cy="48" r="40" stroke="rgba(255,255,255,0.12)" strokeWidth="6" fill="none"/>
+                                                    <motion.circle cx="48" cy="48" r="40" stroke="#F39800" strokeWidth="6" fill="none" strokeLinecap="round" strokeDasharray={focusRing} animate={{ strokeDashoffset: focusRing - (focusScore / 100) * focusRing }} transition={{ duration: 0.6 }}/>
+                                                </svg>
+                                                <div className="absolute inset-0 flex items-center justify-center text-xs text-zenOrange">{focusScore}%</div>
+                                            </div>
+                                            <p className="text-xs text-ricePaper/45 leading-relaxed">{f.focusTimer}<br />{f.habitCheck}</p>
+                                        </div>
+                                    </div>
+                                    <div className="border border-white/10 p-3">
+                                        <p className="text-[11px] text-ricePaper/40 mb-2">{fm.donut2}</p>
+                                        <div className="flex items-center gap-4">
+                                            <div className="relative w-24 h-24">
+                                                <svg className="w-24 h-24 -rotate-90">
+                                                    <circle cx="48" cy="48" r="40" stroke="rgba(255,255,255,0.12)" strokeWidth="6" fill="none"/>
+                                                    <motion.circle cx="48" cy="48" r="40" stroke="#F39800" strokeWidth="6" fill="none" strokeLinecap="round" strokeDasharray={focusRing} animate={{ strokeDashoffset: focusRing - (moodScore / 100) * focusRing }} transition={{ duration: 0.6 }}/>
+                                                </svg>
+                                                <div className="absolute inset-0 flex items-center justify-center text-xs text-zenOrange">{moodScore}%</div>
+                                            </div>
+                                            <p className="text-xs text-ricePaper/45 leading-relaxed">{f.mood}<br />{f.meditation}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </motion.div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8">
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-6 zen-card p-7 flex flex-col gap-5">
+                                    <h3 className="text-lg tracking-widest text-ricePaper/60">{f.discipline}</h3>
+
+                                    <div className="border border-white/10 p-4">
+                                        <p className="text-sm text-zenOrange mb-2">{f.focusTimer}</p>
+                                        <p className="text-3xl font-sans tracking-widest">{formatTime(timeLeft)}</p>
+                                        <div className="flex gap-2 mt-3">
+                                            <button onClick={() => setIsTimerActive(true)} className="text-xs px-3 py-1.5 border border-white/15">{f.start}</button>
+                                            <button onClick={() => setIsTimerActive(false)} className="text-xs px-3 py-1.5 border border-white/15">{f.pause}</button>
+                                            <button onClick={() => { setIsTimerActive(false); setTimeLeft(TOTAL_TIME); }} className="text-xs px-3 py-1.5 border border-zenOrange/40 text-zenOrange">{f.reset}</button>
+                                        </div>
+                                    </div>
+
+                                    <div className="border border-white/10 p-4">
+                                        <p className="text-sm text-zenOrange mb-3">{f.habitCheck}</p>
+                                        <div className="flex flex-col gap-2">
+                                            {f.habits.map((habit, idx) => (
+                                                <button key={idx} onClick={() => toggleTimeHabit(idx + 1)} className="w-full border border-white/10 px-3 py-2 text-left flex justify-between items-center">
+                                                    <span className="text-sm">{habit}</span>
+                                                    <span className={`text-xs ${timeHabits[idx + 1] ? 'text-zenOrange' : 'text-ricePaper/40'}`}>{timeHabits[idx + 1] ? f.checked : f.pending}</span>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </motion.div>
+
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-6 zen-card p-7">
+                                    <h3 className="text-lg tracking-widest text-ricePaper/60 mb-4">{f.todo}</h3>
+                                    <div className="flex gap-2 mb-4">
+                                        <input value={todoInput} onChange={(e) => setTodoInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addTodo()} className="zen-input text-sm" placeholder={f.todoPlaceholder} />
+                                        <button onClick={addTodo} className="text-xs px-3 py-1.5 border border-white/15">{f.addBtn}</button>
+                                    </div>
+                                    <div className="flex flex-col gap-2 max-h-[260px] overflow-y-auto hide-scrollbar">
+                                        {todos.map((item) => (
+                                            <button key={item.id} onClick={() => toggleTodo(item.id)} className="w-full border border-white/10 px-3 py-2 text-left flex justify-between items-center">
+                                                <span className={`text-sm ${item.done ? 'text-ricePaper/40 line-through' : 'text-ricePaper/75'}`}>{item.text}</span>
+                                                <span className={`text-xs ${item.done ? 'text-zenOrange' : 'text-ricePaper/40'}`}>{item.done ? f.checked : f.pending}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </motion.div>
+
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-6 zen-card p-7 flex flex-col gap-4">
+                                    <h3 className="text-lg tracking-widest text-ricePaper/60">{f.mindset}</h3>
+                                    <div className="border border-white/10 p-4">
+                                        <p className="text-sm text-zenOrange mb-2">{f.mood}</p>
+                                        <div className="flex gap-2 flex-wrap">
+                                            {f.moodTags.map((m, i) => (
+                                                <button key={i} onClick={() => logMood(i)} className={`text-xs px-3 py-1.5 border ${activeMoodTag === i ? 'border-zenOrange/50 text-zenOrange' : 'border-white/10 text-ricePaper/50'}`}>
+                                                    {m}
+                                                </button>
+                                            ))}
+                                        </div>
+                                        <p className="text-xs text-ricePaper/35 mt-3">{moodHistory.slice(0, 3).map(item => item.label).join(' · ') || '-'}</p>
+                                    </div>
+                                </motion.div>
+
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-6 zen-card p-7 flex flex-col gap-4">
+                                    <div className="border border-white/10 p-4">
+                                        <p className="text-sm text-zenOrange">{f.meditation}</p>
+                                        <p className="text-2xl tracking-widest font-sans mt-2">{formatMMSS(medSecondsLeft)}</p>
+                                        <p className="text-xs text-ricePaper/35 mt-2">{medSecondsLeft === 0 ? f.meditateDone : f.breatheHint}</p>
+                                        <div className="flex gap-2 mt-3">
+                                            {[5,10,15].map(m => (
+                                                <button key={m} onClick={() => { setMedRunning(false); setMedSecondsLeft(m * 60); }} className="text-xs px-2 py-1 border border-white/10">{m}m</button>
+                                            ))}
+                                            <button onClick={() => setMedRunning(v => !v)} className="text-xs px-3 py-1 border border-zenOrange/40 text-zenOrange">{medRunning ? f.pause : f.start}</button>
+                                        </div>
+                                    </div>
+                                    <div className="border border-white/10 p-4">
+                                        <p className="text-sm text-zenOrange mb-2">{f.boost}</p>
+                                        <p className="text-sm text-ricePaper/70 mb-3">"{f.quotes[quoteIndex]}"</p>
+                                        <button onClick={() => setQuoteIndex(prev => (prev + 1) % f.quotes.length)} className="text-xs px-3 py-1 border border-white/15">{f.addBtn}</button>
+                                    </div>
+                                </motion.div>
+                            </div>
+                            <AnimatePresence>
+                                {focusToast && (
+                                    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="fixed bottom-20 md:bottom-10 right-6 z-50 px-3 py-2 text-xs border border-zenOrange/35 bg-black/80 text-zenOrange">
+                                        {focusToast}
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                            </>
+                            )}
+                            {activeMain === 2 && (
+                            <>
+                            <motion.header variants={varsItem} className="mb-10 border-b border-white/5 pb-8">
+                                <h2 className="text-3xl md:text-4xl tracking-wide font-light">{u.title}</h2>
+                                <p className="text-ricePaper/40 text-sm mt-3 tracking-wide">{u.subtitle}</p>
+                            </motion.header>
+                            <motion.div variants={varsItem} className="mb-6 grid grid-cols-1 md:grid-cols-12 gap-4">
+                                <div className="md:col-span-8 zen-card p-4 relative overflow-hidden">
+                                    <svg className="absolute -right-6 -top-8 w-32 h-32 opacity-20" viewBox="0 0 120 120" fill="none">
+                                        <path d="M20 70C30 44 52 30 78 30C94 30 103 39 103 52C103 70 84 83 63 83C46 83 31 78 20 70Z" stroke="#F39800" strokeWidth="2"/>
+                                        <path d="M16 84C33 97 55 103 78 98" stroke="#F39800" strokeWidth="2"/>
+                                    </svg>
+                                    <div className="grid grid-cols-3 gap-3">
+                                        <div className="border border-white/10 p-3">
+                                            <p className="text-[11px] text-ricePaper/40">{um.kpiXp}</p>
+                                            <p className="text-lg text-zenOrange mt-1"><AnimatedNumber value={Math.max(0, xp)} /></p>
+                                        </div>
+                                        <div className="border border-white/10 p-3">
+                                            <p className="text-[11px] text-ricePaper/40">{um.kpiStreak}</p>
+                                            <p className="text-lg text-zenOrange mt-1">{streakDays}</p>
+                                        </div>
+                                        <div className="border border-white/10 p-3">
+                                            <p className="text-[11px] text-ricePaper/40">{um.kpiDone}</p>
+                                            <p className="text-lg text-zenOrange mt-1">{workoutDone + checkDone + goalDone}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="md:col-span-4 zen-card p-4">
+                                    <p className="text-[11px] text-ricePaper/40 mb-2">{um.quickTitle}</p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {um.quickActions.map((label, idx) => (
+                                            <motion.button whileTap={{ scale: 0.95 }} key={idx} onClick={() => runQuickAction(idx)} className="text-[11px] px-2.5 py-1.5 border border-white/10 hover:border-zenOrange/35 hover:text-zenOrange transition-colors">
+                                                {label}
+                                            </motion.button>
+                                        ))}
+                                    </div>
+                                </div>
+                            </motion.div>
+                            <motion.div variants={varsItem} className="mb-6 zen-card p-4">
+                                <div className="flex items-center justify-between gap-3 flex-wrap">
+                                    <p className="text-xs text-ricePaper/45 tracking-widest">{um.trendTitle}</p>
+                                    <p className="text-xs text-zenOrange">{um.weekDays[activeDayIndex]} · {activeDayEnergy}</p>
+                                </div>
+                                <div className="flex gap-2 flex-wrap mt-3">
+                                    {um.weekDays.map((day, idx) => (
+                                        <button key={idx} onClick={() => setActiveDayIndex(idx)} className={`text-[11px] px-2.5 py-1.5 border transition-colors ${activeDayIndex === idx ? 'border-zenOrange/50 text-zenOrange bg-zenOrange/[0.08]' : 'border-white/10 text-ricePaper/45 hover:text-ricePaper/70'}`}>
+                                            {day}
+                                        </button>
+                                    ))}
+                                </div>
+                            </motion.div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8">
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-6 zen-card p-7 flex flex-col gap-5">
+                                    <h3 className="text-lg tracking-widest text-ricePaper/60 flex items-center gap-2">
+                                        <svg className="w-4 h-4 text-zenOrange/80" viewBox="0 0 24 24" fill="none">
+                                            <path d="M3 10H7V14H3V10ZM17 10H21V14H17V10ZM7 11H17M9 8H15V16H9V8Z" stroke="currentColor" strokeWidth="1.4"/>
+                                        </svg>
+                                        {u.health}
+                                    </h3>
+                                    <div className="flex gap-2 flex-wrap">
+                                        {Object.entries(u.healthTabs).map(([key, label]) => (
+                                            <button key={key} onClick={() => setHealthTab(key)} className={`text-xs px-3 py-1.5 border transition-colors ${healthTab === key ? 'border-zenOrange/40 text-zenOrange bg-zenOrange/[0.06]' : 'border-white/10 text-ricePaper/45 hover:text-ricePaper/70'}`}>
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <AnimatePresence mode="wait">
+                                        {healthTab === 'plan' && (
+                                            <motion.div key="health-plan" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                                                <div className="md:col-span-5 border border-white/10 p-3 flex flex-col gap-2">
+                                                    {workoutPlans.map(item => (
+                                                        <button key={item.id} onClick={() => setActiveWorkoutId(item.id)} className={`w-full text-left border px-3 py-2 ${activeWorkoutId === item.id ? 'border-zenOrange/40 bg-zenOrange/[0.06]' : 'border-white/10'}`}>
+                                                            <p className={`text-sm ${item.done ? 'text-zenOrange' : 'text-ricePaper/70'}`}>{item.name}</p>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <div className="md:col-span-7 border border-white/10 p-4">
+                                                    <p className="text-sm text-zenOrange">{activeWorkout.name}</p>
+                                                    <p className="text-xs text-ricePaper/45 mt-2 leading-relaxed">{activeWorkout.detail}</p>
+                                                    <p className="text-[11px] text-ricePaper/35 mt-2">{um.weekDays[activeDayIndex]} · INTENSITY {Math.max(1, Math.round(activeDayEnergy / 20))}/5</p>
+                                                    <div className="flex gap-2 mt-4">
+                                                        <button onClick={() => setXp(x => x + 3)} className="text-xs px-3 py-1.5 border border-white/15">{u.actionStart}</button>
+                                                        <button onClick={() => toggleWorkout(activeWorkout.id)} className="text-xs px-3 py-1.5 border border-zenOrange/40 text-zenOrange">{u.actionCheck}</button>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+                                        )}
+                                        {healthTab === 'checkin' && (
+                                            <motion.div key="health-checkin" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="border border-white/10 p-4 flex flex-col gap-2">
+                                                {healthChecks.map(item => (
+                                                    <button key={item.id} onClick={() => toggleHealthCheck(item.id)} className="w-full text-left border border-white/10 px-3 py-2 flex justify-between items-center">
+                                                        <span className={`text-sm ${item.done ? 'text-zenOrange' : 'text-ricePaper/70'}`}>{item.name}</span>
+                                                        <span className="text-xs text-ricePaper/40">{item.done ? 'OK' : '--'}</span>
+                                                    </button>
+                                                ))}
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </motion.div>
+
+                                <motion.div variants={varsItem} className="col-span-1 md:col-span-6 zen-card p-7 flex flex-col gap-5">
+                                    <h3 className="text-lg tracking-widest text-ricePaper/60 flex items-center gap-2">
+                                        <svg className="w-4 h-4 text-zenOrange/80" viewBox="0 0 24 24" fill="none">
+                                            <path d="M4 18H20M6 16V10M12 16V6M18 16V12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
+                                        </svg>
+                                        {u.incentive}
+                                    </h3>
+                                    <div className="flex gap-2 flex-wrap">
+                                        {Object.entries(u.incentiveTabs).map(([key, label]) => (
+                                            <button key={key} onClick={() => setIncentiveTab(key)} className={`text-xs px-3 py-1.5 border transition-colors ${incentiveTab === key ? 'border-zenOrange/40 text-zenOrange bg-zenOrange/[0.06]' : 'border-white/10 text-ricePaper/45 hover:text-ricePaper/70'}`}>
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <AnimatePresence mode="wait">
+                                        {incentiveTab === 'dashboard' && (
+                                            <motion.div key="dash" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="border border-white/10 p-4">
+                                                <p className="text-sm text-zenOrange mb-3">Growth Dashboard</p>
+                                                <div className="flex items-center gap-5">
+                                                    <div className="relative w-28 h-28">
+                                                        <svg className="w-28 h-28 -rotate-90">
+                                                            <circle cx="56" cy="56" r="46" stroke="rgba(255,255,255,0.12)" strokeWidth="6" fill="transparent" />
+                                                            <motion.circle
+                                                                cx="56"
+                                                                cy="56"
+                                                                r="46"
+                                                                stroke="#F39800"
+                                                                strokeWidth="6"
+                                                                fill="transparent"
+                                                                strokeLinecap="round"
+                                                                strokeDasharray={ringCircumference}
+                                                                animate={{ strokeDashoffset: ringCircumference - (dashboardRate / 100) * ringCircumference }}
+                                                                transition={{ duration: 0.6 }}
+                                                            />
+                                                        </svg>
+                                                        <div className="absolute inset-0 flex items-center justify-center text-sm text-zenOrange">{dashboardRate}%</div>
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <div className="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+                                                            <motion.div className="h-full bg-zenOrange" initial={{ width: 0 }} animate={{ width: `${dashboardRate}%` }} transition={{ duration: 0.6 }} />
+                                                        </div>
+                                                        <p className="text-xs text-ricePaper/35 mt-2">Workout {workoutDone}/{workoutPlans.length} · Check-in {checkDone}/{healthChecks.length} · Goals {goalDone}/{goalList.length}</p>
+                                                        <p className="text-xs text-ricePaper/40 mt-4">{um.weekPulse}</p>
+                                                        <div className="mt-2 border border-white/10 p-2">
+                                                            <svg viewBox={`0 0 ${(energySeries.length - 1) * chartStep} ${chartMax}`} className="w-full h-24">
+                                                                <defs>
+                                                                    <linearGradient id="energyArea" x1="0" y1="0" x2="0" y2="1">
+                                                                        <stop offset="0%" stopColor="#F39800" stopOpacity="0.32" />
+                                                                        <stop offset="100%" stopColor="#F39800" stopOpacity="0.04" />
+                                                                    </linearGradient>
+                                                                </defs>
+                                                                <polyline points={areaPoints} fill="url(#energyArea)" stroke="none" />
+                                                                <polyline points={linePoints} fill="none" stroke="#F39800" strokeWidth="2.2" />
+                                                                {energySeries.map((v, i) => (
+                                                                    <circle key={i} cx={i * chartStep} cy={chartMax - (v * 0.78)} r={activeDayIndex === i ? 4.6 : 3.2} fill={activeDayIndex === i ? '#F39800' : 'rgba(243,152,0,0.55)'} onClick={() => setActiveDayIndex(i)} style={{ cursor: 'pointer' }} />
+                                                                ))}
+                                                            </svg>
+                                                            <div className="flex justify-between text-[10px] text-ricePaper/35 mt-1">
+                                                                {um.weekDays.map((d, i) => (
+                                                                    <span key={i} className={activeDayIndex === i ? 'text-zenOrange' : ''}>{d}</span>
+                                                                ))}
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex items-end gap-1.5 mt-1 h-10">
+                                                            {energySeries.map((v, i) => (
+                                                                <motion.div key={i} initial={{ height: 0 }} animate={{ height: `${v * 0.36}px` }} className="w-3 bg-zenOrange/70" />
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </motion.div>
+                                        )}
+                                        {incentiveTab === 'goals' && (
+                                            <motion.div key="goals" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                                                <div className="md:col-span-5 border border-white/10 p-3 flex flex-col gap-2">
+                                                    {goalList.map(item => (
+                                                        <button key={item.id} onClick={() => setActiveGoalId(item.id)} className={`w-full text-left border px-3 py-2 ${activeGoalId === item.id ? 'border-zenOrange/40 bg-zenOrange/[0.06]' : 'border-white/10'}`}>
+                                                            <p className={`text-sm ${item.done ? 'text-zenOrange' : 'text-ricePaper/70'}`}>{item.title}</p>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <div className="md:col-span-7 border border-white/10 p-4">
+                                                    <p className="text-sm text-zenOrange">{activeGoal.title}</p>
+                                                    <p className="text-xs text-ricePaper/45 mt-2">{activeGoal.sub}</p>
+                                                    <button onClick={() => markGoalToday(activeGoal.id)} className="text-xs mt-4 px-3 py-1.5 border border-zenOrange/40 text-zenOrange">{u.actionSplit}</button>
+                                                </div>
+                                            </motion.div>
+                                        )}
+                                        {incentiveTab === 'badges' && (
+                                            <motion.div key="badges" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="border border-white/10 p-4">
+                                                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                                    {badgeList.map(item => (
+                                                        <motion.button key={item.id} onClick={() => setActiveBadgeId(item.id)} animate={item.unlocked ? { boxShadow: ['0 0 0 rgba(243,152,0,0)', '0 0 18px rgba(243,152,0,0.25)', '0 0 0 rgba(243,152,0,0)'] } : {}} transition={{ duration: 2.4, repeat: Infinity }} className={`border p-3 text-left ${item.unlocked ? 'border-zenOrange/40 bg-zenOrange/[0.06]' : 'border-white/10'} ${activeBadgeId === item.id ? 'ring-1 ring-zenOrange/50' : ''}`}>
+                                                            <p className={`text-sm ${item.unlocked ? 'text-zenOrange' : 'text-ricePaper/65'}`}>{item.name}</p>
+                                                            <p className="text-[11px] text-ricePaper/35 mt-1">{item.rule}</p>
+                                                        </motion.button>
+                                                    ))}
+                                                </div>
+                                                <div className="mt-4 border border-white/10 p-3">
+                                                    <p className="text-sm text-zenOrange">{activeBadge.name}</p>
+                                                    <p className="text-[11px] text-ricePaper/40 mt-1">{activeBadge.rule}</p>
+                                                    <p className="text-[11px] mt-2 text-ricePaper/55">{activeBadge.unlocked ? um.badgeUnlocked : um.badgeLocked} · {um.badgeHint}</p>
+                                                </div>
+                                                <button onClick={refreshBadges} className="text-xs mt-4 px-3 py-1.5 border border-white/15">{u.actionRefresh}</button>
+                                            </motion.div>
+                                        )}
+                                    </AnimatePresence>
+                                </motion.div>
+                            </div>
+                            <AnimatePresence>
+                                {universeToast && (
+                                    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} className="fixed bottom-20 md:bottom-10 right-6 z-50 px-3 py-2 text-xs border border-zenOrange/35 bg-black/80 text-zenOrange">
+                                        {universeToast}
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                            </>
+                            )}
+                            <div className="h-24 md:h-12"></div>
+                        </motion.div>
+                    </div>
+
+                    {/* 移动端底部导航 */}
+                    <div className="md:hidden fixed bottom-0 left-0 w-full bg-[#050505]/95 backdrop-blur-xl border-t border-white/5 pb-safe z-50">
+                        <div className="flex justify-around items-center h-16">
+                            {t.nav.map((label, idx) => (
+                                <button key={idx} onClick={() => setActiveMain(idx)} className="relative w-full h-full flex items-center justify-center">
+                                    <span className={`tracking-widest transition-colors ${activeMain === idx ? 'text-zenOrange text-sm' : 'text-ricePaper/30 text-xs'}`}>{label}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
